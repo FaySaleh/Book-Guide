@@ -1,0 +1,67 @@
+<nav class="nav">
+  <div class="left">
+    <img src="/Logo.png" alt="Book Guide Logo" class="navLogo" />
+
+    <div class="brand-area">
+      <span class="brand">Book Guide</span>
+
+      <span class="welcome" *ngIf="isLoggedIn && userName">
+        Welcome, {{ userName }}
+      </span>
+    </div>
+  </div>
+
+  <div class="right">
+
+    <a class="text-link"
+       routerLink="/books"
+       routerLinkActive="active"
+       *ngIf="isLoggedIn">
+      My Library
+    </a>
+
+    <a class="icon-only"
+       routerLink="/notifications"
+       routerLinkActive="active-icon"
+       *ngIf="isLoggedIn"
+       aria-label="Notifications">
+
+      <svg class="icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M15 17H9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        <path d="M18 17V11a6 6 0 10-12 0v6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        <path d="M20 17H4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        <path d="M10 20a2 2 0 004 0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+
+      <span class="badge" *ngIf="unreadCount > 0">
+        {{ unreadCount }}
+      </span>
+    </a>
+
+    <a class="text-link"
+       routerLink="/login"
+       routerLinkActive="active"
+       *ngIf="!isLoggedIn">
+      Login
+    </a>
+
+    <button class="icon-only"
+            type="button"
+            (click)="logout()"
+            *ngIf="isLoggedIn"
+            aria-label="Logout">
+
+      <svg class="icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M5 3h10a2 2 0 012 2v14a2 2 0 01-2 2H5"
+              stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M13 12h.01"
+              stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+        <path d="M11 12H3"
+              stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        <path d="M6 9l-3 3 3 3"
+              stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </button>
+
+  </div>
+</nav>

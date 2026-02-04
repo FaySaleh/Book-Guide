@@ -1,0 +1,215 @@
+﻿using BookGuide.API.Data;
+using BookGuide.API.DTOs.Notifications;
+using BookGuide.API.Models;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
+namespace BookGuide.API.Controllers
+{
+    [ApiController]
+    [Route("api/[controller]")]
+    public class NotificationsController : ControllerBase
+    {
+        private readonly BookGuideDbContext _db;
+
+        public NotificationsController(BookGuideDbContext db)
+        {
+            _db = db;
+        }
+
+        [HttpGet]
+        public async Task<IActionResult> GetMyNotifications(
+            [FromQuery] int userId,
+            [FromQuery] int page = 1,
+            [FromQuery] int pageSize = 20,
+            [FromQuery] bool onlyUnread = false)
+        {
+            if (userId <= 0) return BadRequest("userId is required.");
+            if (page < 1) page = 1;
+            if (pageSize < 1) pageSize = 20;
+            if (pageSize > 100) pageSize = 100;
+
+            var q = _db.Notifications.AsNoTracking().Where(n => n.UserId == userId);
+
+            if (onlyUnread)
+                q = q.Where(n => !n.IsRead);
+
+            var total = await q.CountAsync();
+
+            var items = await q.OrderByDescending(n => n.CreatedAt)
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
+                .Select(n => new NotificationDto
+                {
+                    Id = n.Id,
+                    UserId = n.UserId,
+                    UserBookId = n.UserBookId,
+                    Title = n.Title,
+                    Message = n.Message,
+                    Type = n.Type,
+                    IsRead = n.IsRead,
+                    CreatedAt = n.CreatedAt
+                })
+                .ToListAsync();
+
+            return Ok(new
+            {
+                page,
+                pageSize,
+                total,
+                items
+            });
+        }
+
+        [HttpGet("unread-count")]
+        public async Task<IActionResult> GetUnreadCount([FromQuery] int userId)
+        {
+            if (userId <= 0) return BadRequest("userId is required.");
+
+            var count = await _db.Notifications
+                .AsNoTracking()
+                .CountAsync(n => n.UserId == userId && !n.IsRead);
+
+            return Ok(new { userId, unread = count });
+        }
+
+        [HttpPut("{id:int}/read")]
+        public async Task<IActionResult> MarkRead(int id, [FromQuery] int userId)
+        {
+            if (userId <= 0) return BadRequest("userId is required.");
+
+            var n = await _db.Notifications.FirstOrDefaultAsync(x => x.Id == id && x.UserId == userId);
+            if (n == null) return NotFound("Notification not found.");
+
+            if (!n.IsRead)
+            {
+                n.IsRead = true;
+                await _db.SaveChangesAsync();
+            }
+
+            return NoContent();
+        }
+
+        [HttpPut("mark-all-read")]
+        public async Task<IActionResult> MarkAllRead([FromQuery] int userId)
+        {
+            if (userId <= 0) return BadRequest("userId is required.");
+
+            var list = await _db.Notifications
+                .Where(n => n.UserId == userId && !n.IsRead)
+                .ToListAsync();
+
+            if (list.Count == 0)
+                return Ok(new { updated = 0 });
+
+            foreach (var n in list)
+                n.IsRead = true;
+
+            await _db.SaveChangesAsync();
+            return Ok(new { updated = list.Count });
+        }
+
+        [HttpPost]
+        public async Task<IActionResult> Create(CreateNotificationRequest req)
+        {
+            if (!ModelState.IsValid)
+                return BadRequest(ModelState);
+
+            var userExists = await _db.Users.AnyAsync(u => u.Id == req.UserId);
+            if (!userExists)
+                return NotFound("User not found.");
+
+            if (req.UserBookId.HasValue)
+            {
+                var ubExists = await _db.UserBooks.AnyAsync(ub =>
+                    ub.Id == req.UserBookId.Value && ub.UserId == req.UserId);
+
+                if (!ubExists)
+                    return BadRequest("UserBookId is invalid for this user.");
+            }
+
+            var n = new Notification
+            {
+                UserId = req.UserId,
+                UserBookId = req.UserBookId,
+                Title = req.Title.Trim(),
+                Message = req.Message.Trim(),
+                Type = string.IsNullOrWhiteSpace(req.Type) ? "General" : req.Type.Trim(),
+                IsRead = false,
+                CreatedAt = DateTime.UtcNow
+            };
+
+            _db.Notifications.Add(n);
+            await _db.SaveChangesAsync();
+
+            return Ok(new
+            {
+                n.Id,
+                n.UserId,
+                n.UserBookId,
+                n.Title,
+                n.Message,
+                n.Type,
+                n.IsRead,
+                n.CreatedAt
+            });
+        }
+
+        [HttpPost("run-reminders")]
+        public async Task<IActionResult> RunReminders([FromQuery] int days = 3, [FromQuery] int? userId = null)
+        {
+            if (days <= 0) days = 3;
+
+            var threshold = DateTime.UtcNow.AddDays(-days);
+
+            var q = _db.UserBooks.AsQueryable()
+                .Where(ub => ub.Status == 2 && (ub.LastReadAt == null || ub.LastReadAt < threshold));
+
+            if (userId.HasValue && userId.Value > 0)
+                q = q.Where(ub => ub.UserId == userId.Value);
+
+            var candidates = await q
+                .Select(ub => new { ub.Id, ub.UserId, ub.Title })
+                .ToListAsync();
+
+            int created = 0;
+
+            foreach (var ub in candidates)
+            {
+                var alreadySent = await _db.Notifications.AnyAsync(n =>
+                    n.UserId == ub.UserId &&
+                    n.UserBookId == ub.Id &&
+                    n.Type == "ReadingReminder" &&
+                    n.CreatedAt >= threshold);
+
+                if (alreadySent) continue;
+
+                var bookTitle = string.IsNullOrWhiteSpace(ub.Title) ? "Your Book" : ub.Title;
+
+                _db.Notifications.Add(new Notification
+                {
+                    UserId = ub.UserId,
+                    UserBookId = ub.Id,
+                    Title = "Reading reminder",
+                   // Message = $"ما قرأت من {bookTitle} من {days} أيام",
+                    Message =$"It's been{days} days since you last read {bookTitle}",
+                    Type = "ReadingReminder",
+                    IsRead = false,
+                    CreatedAt = DateTime.UtcNow
+                });
+
+                created++;
+            }
+
+            await _db.SaveChangesAsync();
+
+            return Ok(new
+            {
+                days,
+                created,
+                checkedBooks = candidates.Count,
+                scopedUserId = userId
+            });
+        }
+    }
+}

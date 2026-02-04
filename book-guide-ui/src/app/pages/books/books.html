@@ -1,0 +1,124 @@
+<div class="page">
+
+  <header class="header">
+    <div class="filters" role="tablist" aria-label="Filter by status">
+      <button class="chip" [class.active]="activeFilter==='all'" (click)="setFilter('all')">All</button>
+      <button class="chip" [class.active]="activeFilter==='ToRead'" (click)="setFilter('ToRead')">To Read</button>
+      <button class="chip" [class.active]="activeFilter==='Reading'" (click)="setFilter('Reading')">Reading</button>
+      <button class="chip" [class.active]="activeFilter==='Finished'" (click)="setFilter('Finished')">Finished</button>
+    </div>
+  </header>
+
+  <section class="search">
+    <div class="search-bar">
+      <input
+        class="search-input"
+        type="text"
+        placeholder="Search books (external)..."
+        [(ngModel)]="searchTerm"
+      />
+
+      <button class="search-btn" type="button"
+        (click)="searchExternal()"
+        [disabled]="!searchTerm.trim() || searching">
+        {{ searching ? 'Searching...' : 'Search' }}
+      </button>
+
+      <button class="search-btn" type="button"
+        (click)="clearSearch()"
+        [disabled]="!searchTerm.trim() && !results.length">
+        Clear
+      </button>
+    </div>
+
+    <div class="search-meta" *ngIf="searchTerm.trim().length >= 1">
+      <span>Showing results for "<b>{{ searchTerm }}</b>"</span>
+    </div>
+
+    <p *ngIf="searchError" class="error">{{ searchError }}</p>
+  </section>
+
+  <section class="grid" *ngIf="results.length">
+    <article class="card" *ngFor="let b of results">
+      <div class="cover">
+        <img
+          class="cover-img"
+          [src]="b.coverUrl ? b.coverUrl : '/placeholder-book.png'"
+          (error)="onCoverError($event)"
+          alt="cover"
+        />
+      </div>
+
+      <div class="meta">
+        <div class="top">
+          <h3 class="title" title="{{b.title}}">{{ b.title }}</h3>
+          <span class="badge" data-status="external">External</span>
+        </div>
+
+        <p class="author" *ngIf="b.author">{{ b.author }}</p>
+
+        <div class="actions">
+          <button class="btn primary" type="button" (click)="addToMyLibrary(b)">
+            Add to My Library
+          </button>
+        </div>
+      </div>
+    </article>
+  </section>
+
+  <div class="empty"
+       *ngIf="!searching && searchTerm.trim() && !results.length && !searchError">
+    <h2>No external results</h2>
+    <p>Try a different keyword.</p>
+  </div>
+
+  <section class="library">
+    <p *ngIf="libraryError" class="error">{{ libraryError }}</p>
+    <p *ngIf="loadingLibrary" class="loading">Loading my library...</p>
+
+    <section class="grid"
+      *ngIf="!loadingLibrary && filteredBooks.length; else emptyState">
+      <article class="card" *ngFor="let b of filteredBooks">
+        <div class="cover">
+          <img
+            class="cover-img"
+            [src]="b.coverUrl ? b.coverUrl : '/placeholder-book.png'"
+            (error)="onCoverError($event)"
+            alt="cover"
+          />
+        </div>
+
+        <div class="meta">
+          <div class="top">
+            <h3 class="title" title="{{b.title}}">{{ b.title }}</h3>
+            <span class="badge" [attr.data-status]="b.status">
+              {{ statusLabel(b.status) }}
+            </span>
+          </div>
+
+          <p class="author" *ngIf="b.author">{{ b.author }}</p>
+
+          <div class="actions">
+            <a class="btn ghost" [routerLink]="['/books', b.id]">Details</a>
+
+            <button class="btn danger" type="button" (click)="deleteFromMyLibrary(b)">
+              Delete
+            </button>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <ng-template #emptyState>
+      <div class="empty" *ngIf="!searchTerm.trim()">
+        <h2>No matching books</h2>
+        <p>Try a different filter.</p>
+
+        <button class="btn primary" type="button" (click)="setFilter('all')">
+          Reset Filter
+        </button>
+      </div>
+    </ng-template>
+  </section>
+
+</div>
